@@ -1,0 +1,165 @@
+/* Android 版と同じ、夜のトラックのような濃い地に蛍光ライム 1 色を効かせる */
+:root {
+  --ground: #0F1419;
+  --surface: #1A2129;
+  --line: #2A333D;
+  --ink: #F2F5F7;
+  --muted: #8D99A6;
+  --lime: #C6F432;
+  --lime-ink: #14200A;
+  --orange: #FF8A4C;
+  --red: #FF5A5F;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .35; cursor: default; }
+
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---- タブ ---- */
+.tabs { display: flex; gap: 8px; padding: 8px 16px; flex: none; }
+.tab {
+  flex: 1; height: 44px; border-radius: 22px; border: 1px solid var(--line);
+  color: var(--muted); font-weight: 700;
+}
+.tab.on { background: var(--surface); border-color: var(--lime); color: var(--lime); }
+
+#view { flex: 1; min-height: 0; position: relative; }
+.scroll { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 20px calc(24px + env(safe-area-inset-bottom)); }
+.full { height: 100%; display: flex; flex-direction: column; }
+
+/* ---- 計測 ---- */
+.status { display: flex; align-items: center; gap: 8px; padding-top: 8px; font-weight: 700; }
+.status .dot { width: 10px; height: 10px; border-radius: 50%; }
+.status .label { flex: 1; }
+.gps { font-size: 13px; padding: 4px 10px; border: 1px solid; border-radius: 12px; font-weight: 400; }
+.clock { text-align: center; font-size: 72px; font-weight: 700; margin-top: 12px; line-height: 1.1; }
+.dist { text-align: center; font-size: 56px; font-weight: 700; color: var(--lime); line-height: 1.1; }
+.dist small, .big small { font-size: 22px; color: var(--muted); font-weight: 400; }
+
+.stats { display: flex; gap: 8px; margin-top: 16px; }
+.stat { flex: 1; background: var(--surface); border-radius: 12px; padding: 12px; min-width: 0; }
+.stat .k { color: var(--muted); font-size: 13px; }
+.stat .v { font-size: 22px; font-weight: 700; white-space: nowrap; }
+
+.card { background: var(--surface); border-radius: 12px; padding: 14px; margin-top: 16px; }
+.card.goal { background: rgba(198, 244, 50, .15); border: 1px solid var(--lime); }
+.picker { display: flex; align-items: center; cursor: pointer; }
+.picker .k { color: var(--muted); font-size: 13px; }
+.picker .v { font-weight: 700; }
+.picker .change { margin-left: auto; color: var(--lime); font-weight: 700; flex: none; padding-left: 8px; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 8px; }
+.bar > div { height: 100%; background: var(--lime); }
+.hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+.map { height: 260px; border-radius: 16px; overflow: hidden; margin-top: 16px; background: #1b1f24; }
+.map-fill { flex: 1; min-height: 0; position: relative; }
+.map-fill .map-el { position: absolute; inset: 0; }
+
+.buttons { display: flex; gap: 12px; padding: 20px 0; }
+.big-btn {
+  flex: 1; height: 64px; border-radius: 32px; font-size: 20px; font-weight: 700;
+  background: var(--lime); color: var(--lime-ink);
+}
+.big-btn.orange { background: var(--orange); }
+.big-btn.plain { background: var(--surface); color: var(--ink); }
+.warn { color: var(--orange); font-size: 14px; line-height: 1.6; }
+
+.splits h4, .section { color: var(--muted); font-size: 14px; font-weight: 400; margin: 16px 0 6px; }
+.split { display: flex; align-items: center; padding: 6px 0; gap: 12px; }
+.split .k { color: var(--muted); width: 48px; }
+.split .track { flex: 1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.split .track > div { height: 100%; background: var(--muted); }
+.split .track > div.best { background: var(--lime); }
+.split .v { width: 64px; font-weight: 700; text-align: right; }
+
+/* ---- コース ---- */
+.primary {
+  width: 100%; height: 56px; border-radius: 28px; margin: 8px 0;
+  background: var(--lime); color: var(--lime-ink); font-size: 18px; font-weight: 700;
+}
+.item { background: var(--surface); border-radius: 16px; padding: 16px; margin-top: 10px; cursor: pointer; }
+.item .name { font-size: 18px; font-weight: 700; }
+.item .row { display: flex; align-items: flex-end; }
+.item .right { margin-left: auto; text-align: right; }
+.big { font-size: 30px; font-weight: 700; color: var(--lime); }
+.sub { color: var(--muted); font-size: 14px; }
+.empty { color: var(--muted); text-align: center; margin-top: 30vh; line-height: 1.7; }
+
+.topbar { display: flex; align-items: center; padding: 0 12px; min-height: 48px; gap: 8px; flex: none; }
+.topbar .back { color: var(--muted); padding: 8px; }
+.topbar .title { font-size: 18px; font-weight: 700; flex: 1; }
+.topbar .km { font-size: 32px; font-weight: 700; color: var(--lime); }
+.topbar .km small { font-size: 16px; color: var(--muted); font-weight: 400; }
+
+.float-hint {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 500;
+  background: rgba(15, 20, 25, .88); border-radius: 16px; padding: 6px 12px; font-size: 14px; white-space: nowrap;
+}
+.chip {
+  position: absolute; right: 12px; bottom: 24px; z-index: 500;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 8px 14px; font-weight: 700; font-size: 14px;
+}
+.toolbar { display: flex; gap: 8px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); flex: none; }
+.toolbar button { flex: 1; height: 44px; border-radius: 22px; border: 1px solid var(--line); font-weight: 700; }
+.toolbar button.go { background: var(--lime); color: var(--lime-ink); border: 0; }
+
+.rec { display: flex; align-items: center; padding: 8px 0; gap: 8px; }
+.rec .rank { width: 24px; font-weight: 700; color: var(--muted); }
+.rec .when { flex: 1; color: var(--muted); font-size: 14px; }
+.rec .time { text-align: right; font-weight: 700; font-size: 18px; }
+.rec.best .rank, .rec.best .time { color: var(--lime); }
+.danger { color: var(--red); padding: 16px 0; }
+.link { color: var(--lime); padding: 12px 0; font-weight: 700; }
+
+/* ---- 記録 ---- */
+.run-tag { font-size: 14px; font-weight: 700; color: var(--muted); }
+.run-tag.done { color: var(--lime); }
+.route { width: 100%; height: 200px; margin-top: 8px; }
+.backup { display: flex; gap: 8px; margin-top: 24px; }
+.backup button { flex: 1; height: 44px; border-radius: 22px; border: 1px solid var(--line); color: var(--muted); font-weight: 700; }
+
+/* ---- ダイアログ ---- */
+.scrim {
+  position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, .6);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.dialog { background: #272B33; border-radius: 28px; padding: 24px; width: 100%; max-width: 380px; max-height: 80vh; overflow-y: auto; }
+.dialog h3 { margin: 0 0 12px; font-size: 22px; font-weight: 400; }
+.dialog .body { color: #C4CBD3; font-size: 15px; line-height: 1.6; }
+.dialog .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px 16px; margin-top: 20px; }
+.dialog .actions button { color: var(--lime); font-weight: 700; padding: 8px 4px; }
+.dialog .actions button.red { color: var(--red); }
+.dialog input {
+  width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: transparent;
+  border: 1px solid var(--line); border-radius: 6px; padding: 14px 12px; margin-top: 8px;
+}
+.dialog input:focus { outline: none; border-color: var(--lime); }
+.pick { display: flex; align-items: center; gap: 12px; padding: 10px 4px; cursor: pointer; }
+.pick .radio { width: 12px; height: 12px; border-radius: 50%; background: var(--line); flex: none; }
+.pick.on .radio { background: var(--lime); }
+.pick .t { font-weight: 700; color: var(--ink); }
+
+/* ---- 地図（OpenStreetMap を暗くして、アプリの色に合わせる） ---- */
+.leaflet-container { background: #1b1f24; font: inherit; }
+.leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) saturate(.9); }
+.leaflet-control-attribution { background: rgba(15, 20, 25, .7) !important; color: var(--muted) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--muted) !important; }
