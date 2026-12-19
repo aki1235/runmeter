@@ -1,6 +1,6 @@
 // アプリ本体を端末に保存し、電波がなくても起動できるようにする。
 // 地図の画像（OpenStreetMap）はここでは保存しない。アプリを更新したら VERSION を上げる。
-const VERSION = 'runmeter-v1';
+const VERSION = 'runmeter-v2';
 const FILES = [
   './',
   'index.html',

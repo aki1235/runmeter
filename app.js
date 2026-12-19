@@ -9,8 +9,12 @@
 const MAX_ACCURACY_M = 25;   // これより精度が悪い位置は距離に入れない
 const MAX_SPEED_MPS = 12;    // これより速い移動は GPS の飛びとみなす（約 1'23"/km）
 const MIN_STEP_M = 3;        // これ未満の移動は止まっているときの揺れとみなす
-const GOAL_RADIUS_M = 30;    // ゴール地点からこの距離以内でゴール
-const GOAL_MIN_RATIO = 0.9;  // コース距離のこの割合以上を走っていないとゴールにしない（周回コース対策）
+const GOAL_RADIUS_M = 40;    // ゴール地点からこの距離以内でゴール
+const GOAL_FULL_RATIO = 0.9; // 計測距離がコースのこの割合以上なら、通った道は問わない
+const GOAL_MIN_RATIO = 0.6;  // 計測距離が短めに出ていても、この割合以上で、コースをたどっていればゴール
+const GOAL_COVERAGE = 0.5;   // 「たどった」とみなす、コース上の通過地点の割合（周回を途中で引き返すと半分に届かない）
+const COURSE_WIDTH_M = 60;   // コースの線からこの距離以内なら、そこを通ったとみなす
+const GPS_GAP_M = 100;       // 続く 2 点がこれ以上離れていたら、その間 GPS が途切れていたとみなす
 const MAX_SAVED_POINTS = 800;
 const DEFAULT_CENTER = [35.6812, 139.7671]; // 位置が分からないときは東京駅
 
@@ -65,10 +69,83 @@ const Splits = {
   laps: (s) => s.map((t, i) => t - (i === 0 ? 0 : s[i - 1])),
 };
 
-function reachedGoal(course, distanceM, lat, lon) {
-  const goal = course.points[course.points.length - 1];
-  if (!goal) return false;
-  return distanceM >= courseDistance(course) * GOAL_MIN_RATIO && Geo.dist([lat, lon], goal) <= GOAL_RADIUS_M;
+/**
+ * コースのゴールに着いたか。track は走った点 [緯度, 経度, 区間番号] の列で、最後の点が現在地。
+ * GPS の途切れや近道で計測距離はコースより短く出ることがあるので、距離だけでは決めず、
+ * 短いときは「コース上の通過地点を十分に通ったか」も見る。
+ */
+function reachedGoal(course, distanceM, track) {
+  const pts = course.points, goal = pts[pts.length - 1], here = track[track.length - 1];
+  if (!goal || !here || Geo.dist(here, goal) > GOAL_RADIUS_M) return false;
+  const total = courseDistance(course);
+  if (distanceM >= total * GOAL_FULL_RATIO) return true;
+  if (distanceM < total * GOAL_MIN_RATIO) return false;
+  // コースが途中でもゴール付近を通る（2 周するなど）なら、最後の通過と取り違えない距離まで待つ
+  if (distanceM < total * (1 + lastPassBeforeGoal(pts, total)) / 2) return false;
+  return courseCoverage(pts, total, track) >= GOAL_COVERAGE;
+}
+
+/** コースのスタートから m メートル進んだ地点 */
+function pointAlong(pts, m) {
+  for (let i = 1; i < pts.length; i++) {
+    const d = Geo.dist(pts[i - 1], pts[i]);
+    if (m <= d && d > 0) {
+      const f = m / d;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+    }
+    m -= d;
+  }
+  return pts[pts.length - 1];
+}
+
+/** 最後の到着より前に、コースがゴール付近を通る位置（0〜1。なければ 0） */
+function lastPassBeforeGoal(pts, total) {
+  const goal = pts[pts.length - 1], n = Math.max(1, Math.ceil(total / 10));
+  const near = (i) => Geo.dist(pointAlong(pts, (total * i) / n), goal) <= GOAL_RADIUS_M;
+  let i = n;
+  while (i > 0 && near(i)) i--;
+  while (i > 0 && !near(i)) i--;
+  return i / n;
+}
+
+/**
+ * コースを 20 等分した通過地点のうち、通ったとみなせる割合。
+ * 走った線が近くを通った地点に加え、GPS が途切れた間（点が大きく離れた所）は、
+ * 途切れる前の地点から、戻ったときの地点までコースを進んだものとして数える。
+ */
+function courseCoverage(pts, total, track) {
+  const N = 20, marks = [], hit = new Set();
+  for (let i = 0; i <= N; i++) marks.push(pointAlong(pts, (total * i) / N));
+  const around = (p) => marks.map((_, i) => i).filter((i) => Geo.dist(marks[i], p) <= total / N / 2 + COURSE_WIDTH_M);
+  track.forEach((p, j) => {
+    const q = j > 0 ? track[j - 1] : p;
+    const from = q[2] === p[2] ? q : p;
+    marks.forEach((c, i) => { if (!hit.has(i) && distToSegment(c, from, p) <= COURSE_WIDTH_M) hit.add(i); });
+    if (Geo.dist(q, p) < GPS_GAP_M) return;
+    // 前へ進む組み合わせのうち、いちばん短いものを選ぶ
+    let best = null;
+    for (const a of around(q)) for (const b of around(p)) if (b > a && (!best || b - a < best[1] - best[0])) best = [a, b];
+    if (best) for (let i = best[0]; i <= best[1]; i++) hit.add(i);
+  });
+  let n = 0;
+  for (let i = 1, missed = 0; i <= N; i++) {
+    if (i < N && !hit.has(i)) { missed++; continue; }
+    // 通っていない部分の両端が同じ場所なら、往復コースを手前で折り返している
+    if (missed >= 2 && Geo.dist(marks[i - missed - 1], marks[i]) <= total / N) return 0;
+    missed = 0;
+    if (i < N) n++;
+  }
+  return n / (N - 1);
+}
+
+/** 点 c から線分 ab までの距離（メートル） */
+function distToSegment(c, a, b) {
+  const ky = 111195, kx = ky * Math.cos(c[0] * Math.PI / 180);
+  const ax = (a[1] - c[1]) * kx, ay = (a[0] - c[0]) * ky;
+  const dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * ky;
+  const len2 = dx * dx + dy * dy;
+  const f = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+  return Math.hypot(ax + dx * f, ay + dy * f);
 }
 
 const distCache = new WeakMap();
@@ -156,7 +233,16 @@ const Run = {
     if (!s) return 0;
     return s.accumulatedMs + (s.status === 'running' ? now - s.segmentStart : 0);
   },
-  persist() { writeJson(KEY.current, this.s); },
+  persist() {
+    writeJson(KEY.current, this.s && { ...this.s, last: this.last, lastElapsed: this.lastElapsed });
+  },
+  /** ゴールを記録する（自動でも、終了画面から手動でも） */
+  markGoal(ms) {
+    const s = this.s;
+    if (!s || !s.course || s.courseFinishMs != null) return;
+    s.courseFinishMs = ms;
+    Store.addRecord(s.course.id, { at: s.startedAt, ms });
+  },
 
   start(course) {
     this.last = null;
@@ -209,8 +295,16 @@ const Run = {
   restore() {
     const s = readJson(KEY.current, null);
     if (!s || (s.status !== 'running' && s.status !== 'paused')) return;
-    this.s = s;
-    if (s.status === 'running') { s.segment += 1; this.watch(); keepAwake(true); }
+    // 最後の位置も引き継ぎ、閉じていた間に進んだ分を（直線で）距離に入れる
+    const { last = null, lastElapsed = 0, ...state } = s;
+    this.s = state;
+    if (state.status === 'running') {
+      this.last = last;
+      this.lastElapsed = lastElapsed;
+      if (!last) state.segment += 1;
+      this.watch();
+      keepAwake(true);
+    }
   },
 
   watch() {
@@ -275,10 +369,9 @@ const Run = {
     s.points.push([lat, lon, s.segment]);
     this.speed = this.speed === 0 ? measured : this.speed * 0.7 + measured * 0.3;
 
-    if (s.course && s.courseFinishMs == null && reachedGoal(s.course, nd, lat, lon)) {
+    if (s.course && s.courseFinishMs == null && reachedGoal(s.course, nd, s.points)) {
       // ゴール。画面を見ていなくても残るよう、ここで記録する
-      s.courseFinishMs = t1;
-      Store.addRecord(s.course.id, { at: s.startedAt, ms: t1 });
+      this.markGoal(t1);
       chime();
     }
     this.persist();
@@ -302,7 +395,12 @@ async function keepAwake(on) {
   } catch { /* 対応していない端末では何もしない */ }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && Run.s && Run.s.status === 'running') keepAwake(true);
+  if (document.visibilityState === 'visible' && Run.s && Run.s.status === 'running') {
+    keepAwake(true);
+    // 裏に回っている間に止まった GPS が、戻っても再開しないことがあるので、つなぎ直す
+    Run.unwatch();
+    Run.watch();
+  }
 });
 
 /* ゴールの合図（音。iPhone は振動に対応していないので音で知らせる） */
@@ -608,14 +706,18 @@ function askStop() {
   if (!s) return;
   const note = s.course ? `<div style="margin-top:8px">${s.courseFinishMs != null
     ? `「${esc(s.course.name)}」のタイム ${Fmt.duration(s.courseFinishMs)} は記録済みです`
-    : `「${esc(s.course.name)}」のゴールに着いていないので、コースのタイムは記録されません`}</div>` : '';
+    : `「${esc(s.course.name)}」のゴールはまだ検出されていません。走りきった場合は「ゴールとして記録」を押すと、このタイムがコースに残ります`}</div>` : '';
+  const elapsed = Run.elapsed(); // 「終了」を押した時点のタイム
+  const save = () => { const r = Run.finish(); if (r.accumulatedMs >= 5000) Store.saveRun(r); refresh(); };
   dialog({
     title: '計測を終了しますか？',
-    body: `<div class="num">${Fmt.km(s.distanceM)} km ・ ${Fmt.duration(Run.elapsed())}</div>${note}`,
+    body: `<div class="num">${Fmt.km(s.distanceM)} km ・ ${Fmt.duration(elapsed)}</div>${note}`,
     actions: [
       { label: '続ける' },
       { label: '保存しない', red: true, onClick: () => { Run.finish(); refresh(); } },
-      { label: '保存して終了', onClick: () => { const r = Run.finish(); if (r.accumulatedMs >= 5000) Store.saveRun(r); refresh(); } },
+      ...(s.course && s.courseFinishMs == null
+        ? [{ label: 'ゴールとして記録', onClick: () => { Run.markGoal(elapsed); save(); } }] : []),
+      { label: '保存して終了', onClick: save },
     ],
   });
 }
