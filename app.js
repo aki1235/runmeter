@@ -998,6 +998,8 @@ document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () 
   show(b.dataset.tab, { courseList: b.dataset.tab === 'course' && tab === 'course' });
 }));
 show('run');
+window.appReady = true; // 起動できた（index.html の失敗表示を止める）
+document.getElementById('boot-problem')?.remove();
 
 // ブラウザがデータを勝手に消さないよう頼む（ホーム画面に追加したアプリでは通常認められる）
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

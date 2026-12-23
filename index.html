@@ -24,6 +24,38 @@
   </header>
   <main id="view"></main>
   <div id="dialog-root"></div>
+  <script>
+    // 起動に失敗したとき、真っ白のままにせず理由を表示する（保存データには触らない）
+    (function () {
+      var reason = '';
+      function showProblem() {
+        if (window.appReady || document.getElementById('boot-problem')) return;
+        var box = document.createElement('div');
+        box.id = 'boot-problem';
+        box.style.cssText = 'padding:32px 20px;line-height:1.7;color:#F2F5F7';
+        var text = document.createElement('p');
+        text.textContent = 'アプリを開けませんでした。電波のよい場所で、もう一度お試しください。';
+        var detail = document.createElement('p');
+        detail.style.cssText = 'font-size:13px;color:#8D99A6;word-break:break-all';
+        detail.textContent = '原因：' + (reason || '読み込みに時間がかかっています');
+        var retry = document.createElement('button');
+        retry.textContent = 'もう一度開く';
+        retry.style.cssText = 'padding:14px 22px;border-radius:24px;background:#C6F432;color:#0F1419;font-weight:700';
+        retry.onclick = function () { location.reload(); };
+        box.append(text, detail, retry);
+        document.getElementById('view').prepend(box);
+      }
+      window.addEventListener('error', function (e) {
+        if (window.appReady) return;
+        var t = e.target;
+        if (t && t.tagName === 'SCRIPT') reason = t.src.split('/').pop() + ' を読み込めません';
+        else if (e.message) reason = e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
+        else return;
+        showProblem();
+      }, true);
+      setTimeout(showProblem, 10000);
+    })();
+  </script>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
